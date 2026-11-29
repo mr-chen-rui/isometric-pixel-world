@@ -5,219 +5,169 @@ using System.Runtime.InteropServices;
 [ExecuteAlways]
 public class DenseGrassRenderer : MonoBehaviour
 {
-    [Header("References")]
-    public MeshFilter terrainMeshFilter;
+    [Header("Objects")]
+    public LayerMask grassOcclusionLayer;
+    public MeshFilter terrain;
     public Material grassMaterial;
+    public Mesh mesh;
+    [Header("Settings")]
+    public int instanceCount;
+    public int maxAttempts;
+    public float minClearance;
+    public Vector2 minScale;
+    public Vector2 maxScale;
+    public float modulateScale;
+    public float normalInfluence;
 
-    [Header("Grass Settings")]
-    [Min(1)] public int instanceCount = 250000;
-    public Vector2 widthRange = new Vector2(0.8f, 1.2f);
-    public Vector2 heightRange = new Vector2(0.7f, 1.4f);
-    [Range(0f, 1f)] public float alignToNormal = 0.5f;
-    [Range(0f, 1f)] public float maxSlope = 0.7f;
+    private GraphicsBuffer commandBuffer;
+    private GraphicsBuffer instanceBuffer;
+    private RenderParams renderParams;
+    private Bounds worldBounds;
 
-    [Range(0f, 1f)] public float modulateScale = 1;
-    [SerializeField] private LayerMask grassObstructorLayer;
-    [Tooltip("Minimum distance a grass obstructor must be from the ground for grass to spawn")]
-    [Range(0.1f, 5f)] public float minDistance;
-
-    private Mesh _quadMesh;
-    private GraphicsBuffer _commandBuffer;
-    private GraphicsBuffer _instanceBuffer;
-    private RenderParams _renderParams;
-    private Bounds _worldBounds;
-
-    // 36 bytes (9 floats) - matches HLSL StructuredBuffer layout cleanly
     [StructLayout(LayoutKind.Sequential)]
     private struct GrassInstance
     {
         public Vector3 position;
-        public float randomSeed;
         public Vector3 normal;
         public Vector2 scale;
+        public float seed;
         public float modulate;
     }
 
     void OnEnable()
     {
-        if (terrainMeshFilter == null || terrainMeshFilter.sharedMesh == null || grassMaterial == null)
-        {
-            Debug.LogError("DenseGrassRenderer: Missing Terrain MeshFilter or Grass Material.");
-            return;
-        }
-
-        _quadMesh = CreateBottomPivotQuad();
-        int spawnedCount = GenerateGrassData();
-
-        if (spawnedCount == 0)
-        {
-            Debug.LogWarning("DenseGrassRenderer: 0 instances generated. Check maxSlope or terrain mesh normals.");
-            return;
-        }
-
+        GenerateGrass();
         SetupRenderParams();
+    }
+
+    void OnDisable()
+    {
+        commandBuffer?.Release();
+        instanceBuffer?.Release();
+        commandBuffer = instanceBuffer = null;
     }
 
     void Update()
     {
-        if (_commandBuffer == null || _instanceBuffer == null || _quadMesh == null) return;
-
-        Graphics.RenderMeshIndirect(_renderParams, _quadMesh, _commandBuffer);
+        Graphics.RenderMeshIndirect(renderParams, mesh, commandBuffer);
     }
 
-    void SetupRenderParams()
+    int GenerateGrass()
     {
-        // Bind buffer directly to the material so URP Render Graph always recognizes it
-        grassMaterial.SetBuffer("_GrassInstances", _instanceBuffer);
+        Mesh surface = terrain.sharedMesh;
+        Transform transform = terrain.transform;
 
-        _renderParams = new RenderParams(grassMaterial)
+        if (surface.normals == null || surface.normals.Length == 0)
         {
-            worldBounds = _worldBounds,
-            shadowCastingMode = ShadowCastingMode.Off,
-            receiveShadows = true
-        };
-    }
-
-    int GenerateGrassData()
-    {
-        Mesh mesh = terrainMeshFilter.sharedMesh;
-        Transform terrainTransform = terrainMeshFilter.transform;
-
-        Vector3[] vertices = mesh.vertices;
-        Vector3[] normals = mesh.normals;
-        int[] triangles = mesh.triangles;
-        int triCount = triangles.Length / 3;
-
-        if (normals == null || normals.Length == 0)
-        {
-            mesh.RecalculateNormals();
-            normals = mesh.normals;
+            surface.RecalculateNormals();
         }
 
-        float[] cumulativeAreas = new float[triCount];
-        float totalArea = 0f;
+        Vector3[] verts = surface.vertices;
+        Vector3[] normals = surface.normals;
+        int[] tris = surface.triangles;
+        int tricount = tris.Length/3;
 
-        for (int i = 0; i < triCount; i++)
+        float[] areas = new float[tricount]; // Array of areas. If areas of triangles are [1, 2, 3] respectively, then this array would look like [1, 3, 6]
+        float totalArea = 0;
+
+        for (int i = 0; i < tricount; i++) // Using cross product to compute the areas
         {
-            Vector3 v0 = terrainTransform.TransformPoint(vertices[triangles[i * 3]]);
-            Vector3 v1 = terrainTransform.TransformPoint(vertices[triangles[i * 3 + 1]]);
-            Vector3 v2 = terrainTransform.TransformPoint(vertices[triangles[i * 3 + 2]]);
+            Vector3 v1 = transform.TransformPoint(verts[tris[i * 3]]);
+            Vector3 v2 = transform.TransformPoint(verts[tris[i * 3 + 1]]);
+            Vector3 v3 = transform.TransformPoint(verts[tris[i * 3 + 2]]);
 
-            float area = Vector3.Cross(v1 - v0, v2 - v0).magnitude * 0.5f;
+            float area = Vector3.Cross(v2 - v1, v3 - v1).magnitude * 0.5f;
+
             totalArea += area;
-            cumulativeAreas[i] = totalArea;
+            areas[i] = totalArea;
         }
 
-        GrassInstance[] instances = new GrassInstance[instanceCount];
-        int validCount = 0;
+
+        int placedInstances = 0;
         int maxAttempts = instanceCount * 4;
         int attempts = 0;
+        GrassInstance[] instances = new GrassInstance[instanceCount];
+        Physics.queriesHitBackfaces = true;
 
-        Physics.queriesHitBackfaces = true; // Need to be able to have rays hit backs of faces
-
-        while (validCount < instanceCount && attempts < maxAttempts)
+        while (placedInstances < instanceCount && attempts < maxAttempts)
         {
-            attempts++;
+            attempts += 1;
+            
+            int triIndex = System.Array.BinarySearch(areas, Random.Range(0f, totalArea));
+            if (triIndex < 0)
+            {
+                triIndex = ~triIndex;
+            }
+            triIndex = Mathf.Clamp(triIndex, 0, tricount - 1);
+            
+            int i0 = tris[triIndex * 3];
+            int i1 = tris[triIndex * 3 + 1];
+            int i2 = tris[triIndex * 3 + 2];
 
-            float randomArea = Random.Range(0f, totalArea);
-            int triIndex = System.Array.BinarySearch(cumulativeAreas, randomArea);
-            if (triIndex < 0) triIndex = ~triIndex;
-            triIndex = Mathf.Clamp(triIndex, 0, triCount - 1);
-
-            int i0 = triangles[triIndex * 3];
-            int i1 = triangles[triIndex * 3 + 1];
-            int i2 = triangles[triIndex * 3 + 2];
-
-            float r1 = Mathf.Sqrt(Random.value);
+            float r1 = Mathf.Sqrt(Random.value); // Using baryometric coords to get a random point
             float r2 = Random.value;
             float w0 = 1f - r1;
             float w1 = r1 * (1f - r2);
             float w2 = r1 * r2;
 
-            Vector3 localNormal = (normals[i0] * w0 + normals[i1] * w1 + normals[i2] * w2).normalized;
-            Vector3 worldNormal = terrainTransform.TransformDirection(localNormal).normalized;
+            Vector3 pos = transform.TransformPoint(verts[i0] * w0 + verts[i1] * w1 + verts[i2] * w2);
+            Vector3 normal = transform.TransformDirection((normals[i0] * w0 + normals[i1] * w1 + normals[i2] * w2).normalized).normalized;
 
-            if (worldNormal.y < maxSlope) continue;
-
-            Vector3 localPos = vertices[i0] * w0 + vertices[i1] * w1 + vertices[i2] * w2;
-            Vector3 worldPos = terrainTransform.TransformPoint(localPos);
-
-            if (Physics.Raycast(worldPos, Vector3.up, out RaycastHit hit, minDistance, grassObstructorLayer))
+            if (Physics.Raycast(pos, Vector3.up, out RaycastHit h, minClearance, grassOcclusionLayer))
             {
                 continue;
             }
 
-            instances[validCount] = new GrassInstance
+
+            instances[placedInstances] = new GrassInstance
             {
-                position = worldPos,
-                randomSeed = Random.value,
-                normal = Vector3.Lerp(Vector3.up, worldNormal, alignToNormal).normalized,
-                scale = new Vector2(
-                    Random.Range(widthRange.x, widthRange.y),
-                    Random.Range(heightRange.x, heightRange.y)
-                ),
-                modulate = Mathf.PerlinNoise(worldPos.x * modulateScale, worldPos.z * modulateScale) // Passing modulate value to shader
+                position = pos,
+                normal = Vector3.Lerp(normal, Vector3.up, normalInfluence),
+                scale = new Vector2(Random.Range(minScale.x, maxScale.x), Random.Range(minScale.y, maxScale.y)),
+                seed = Random.value,
+                modulate = Mathf.PerlinNoise(pos.x * modulateScale, pos.z * modulateScale)
+
             };
-            validCount++;
+            placedInstances ++;
         }
 
-        if (validCount == 0) return 0;
+        if (placedInstances == 0)
+        {
+            print("No Grass Generated :(");
+            return 0;
+        }
 
-        Renderer terrainRenderer = terrainMeshFilter.GetComponent<Renderer>();
-        _worldBounds = terrainRenderer != null ? terrainRenderer.bounds : new Bounds(terrainTransform.position, Vector3.one * 1000f);
-        _worldBounds.Expand(heightRange.y * 5f);
+        Renderer renderer = terrain.GetComponent<Renderer>();
+        worldBounds = renderer != null ? renderer.bounds : new Bounds(transform.position, Vector3.one * 1000f);
+        worldBounds.Expand(5f);
 
         int stride = Marshal.SizeOf(typeof(GrassInstance));
-        _instanceBuffer = new GraphicsBuffer(GraphicsBuffer.Target.Structured, validCount, stride);
-        _instanceBuffer.SetData(instances, 0, 0, validCount);
+        instanceBuffer = new GraphicsBuffer(GraphicsBuffer.Target.Structured, placedInstances, stride);
+        instanceBuffer.SetData(instances, 0, 0, placedInstances);
 
         // Explicitly initialize ALL fields of IndirectDrawIndexedArgs
-        _commandBuffer = new GraphicsBuffer(GraphicsBuffer.Target.IndirectArguments, 1, GraphicsBuffer.IndirectDrawIndexedArgs.size);
+        commandBuffer = new GraphicsBuffer(GraphicsBuffer.Target.IndirectArguments, 1, GraphicsBuffer.IndirectDrawIndexedArgs.size);
         var commandData = new GraphicsBuffer.IndirectDrawIndexedArgs[1];
-        commandData[0].indexCountPerInstance = _quadMesh.GetIndexCount(0);
-        commandData[0].instanceCount = (uint)validCount;
-        commandData[0].startIndex = _quadMesh.GetIndexStart(0);
-        commandData[0].baseVertexIndex = _quadMesh.GetBaseVertex(0);
+        commandData[0].indexCountPerInstance = mesh.GetIndexCount(0);
+        print(mesh.GetIndexCount(0));
+        commandData[0].instanceCount = (uint)placedInstances;
+        commandData[0].startIndex = mesh.GetIndexStart(0);
+        commandData[0].baseVertexIndex = mesh.GetBaseVertex(0);
         commandData[0].startInstance = 0;
-        _commandBuffer.SetData(commandData);
+        commandBuffer.SetData(commandData);
 
-        return validCount;
+        return placedInstances;
     }
-
-    Mesh CreateBottomPivotQuad()
+    void SetupRenderParams()
     {
-        Mesh quad = new Mesh { name = "BottomPivotQuad" };
-        quad.vertices = new[]
+        // Bind buffer directly to the material so URP Render Graph always recognizes it
+        grassMaterial.SetBuffer("_GrassInstances", instanceBuffer);
+
+        renderParams = new RenderParams(grassMaterial)
         {
-            new Vector3(-0.5f, 0f, 0f),
-            new Vector3( 0.5f, 0f, 0f),
-            new Vector3(-0.5f, 1f, 0f),
-            new Vector3( 0.5f, 1f, 0f)
+            worldBounds = worldBounds,
+            shadowCastingMode = ShadowCastingMode.Off,
+            receiveShadows = true
         };
-        quad.uv = new[]
-        {
-            new Vector2(0f, 0f),
-            new Vector2(1f, 0f),
-            new Vector2(0f, 1f),
-            new Vector2(1f, 1f)
-        };
-        quad.triangles = new[] { 0, 2, 1, 2, 3, 1 };
-        quad.RecalculateBounds();
-        return quad;
-    }
-
-    void OnDisable()
-    {
-        _commandBuffer?.Release();
-        _commandBuffer = null;
-
-        _instanceBuffer?.Release();
-        _instanceBuffer = null;
-
-        if (_quadMesh != null)
-        {
-            Destroy(_quadMesh);
-            _quadMesh = null;
-        }
     }
 }
