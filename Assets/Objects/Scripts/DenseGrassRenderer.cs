@@ -110,7 +110,7 @@ public class DenseGrassRenderer : MonoBehaviour
             float w1 = r1 * (1f - r2);
             float w2 = r1 * r2;
 
-            Vector3 pos = transform.TransformPoint(verts[i0] * w0 + verts[i1] * w1 + verts[i2] * w2);
+            Vector3 pos = transform.TransformPoint(verts[i0] * w0 + verts[i1] * w1 + verts[i2] * w2) + new Vector3(0,0.25f,0);
             Vector3 normal = transform.TransformDirection((normals[i0] * w0 + normals[i1] * w1 + normals[i2] * w2).normalized).normalized;
 
             if (Physics.Raycast(pos, Vector3.up, out RaycastHit h, minClearance, grassOcclusionLayer))

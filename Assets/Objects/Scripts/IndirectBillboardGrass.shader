@@ -31,9 +31,14 @@ Shader "Custom/IndirectBillboardGrass"
             #pragma vertex vert
             #pragma fragment frag
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
+            #pragma multi_compile _ _ADDITIONAL_LIGHTS
+            #pragma multi_compile _ _FORWARD_PLUS
+            #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/CommonMaterial.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/RealtimeLights.hlsl"
 
             struct GrassInstance
             {
@@ -110,8 +115,51 @@ Shader "Custom/IndirectBillboardGrass"
                 return output;
             }
 
+            float3 LightingFunction(float3 normalWS, Light light)
+            {
+                float NdotL = dot(normalWS, normalize(light.direction));
+                NdotL = (NdotL + 1) * 0.5;
+                return saturate(NdotL) * light.color * light.distanceAttenuation * light.shadowAttenuation;
+            }
+
+            // Additional light shader from Unity's documentation
+            float3 LightLoop(float3 color, InputData inputData)
+            {
+                float3 lighting = 0;
+                half4 shadowMask = CalculateShadowMask(inputData);
+                
+                // Get the main light
+                Light mainLight = GetMainLight();
+                lighting += LightingFunction(inputData.normalWS, mainLight);
+                
+                // Get additional lights
+                #if defined(_ADDITIONAL_LIGHTS)
+
+                // Additional light loop for non-main directional lights. This block is specific to Forward+.
+                #if USE_CLUSTER_LIGHT_LOOP
+                UNITY_LOOP for (uint lightIndex = 0; lightIndex < min(URP_FP_DIRECTIONAL_LIGHTS_COUNT, MAX_VISIBLE_LIGHTS); lightIndex++)
+                {
+                    Light additionalLight = GetAdditionalLight(lightIndex, inputData.positionWS, 1);
+                    lighting += LightingFunction(inputData.normalWS, additionalLight);
+                }
+                #endif
+
+                // Additional light loop.
+                uint pixelLightCount = GetAdditionalLightsCount();
+                LIGHT_LOOP_BEGIN(pixelLightCount)
+                    Light additionalLight = GetAdditionalLight(lightIndex, inputData.positionWS, 1);
+                    lighting += LightingFunction(inputData.normalWS, additionalLight);
+                LIGHT_LOOP_END
+                
+                #endif
+                
+                return color * lighting;
+            }
+
             half4 frag(Varyings input) : SV_Target
             {
+                
+
                 GrassInstance inst = _GrassInstances[input.instanceID];
                 half4 texColor = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, input.uv);
                 clip(texColor.a - _Cutoff);
@@ -119,12 +167,14 @@ Shader "Custom/IndirectBillboardGrass"
                 half3 tint = lerp(_BaseColor.rgb, _TipColor.rgb, input.uv.y);
                 half3 albedo = texColor.rgb * tint * clamp(inst.modulate, 0.5, 1);
 
-                Light mainLight = GetMainLight(TransformWorldToShadowCoord(input.positionWS));
-                half NdotL = saturate(dot(input.normalWS, mainLight.direction) * 0.5 + 0.5);
-                half3 ambient = SampleSH(input.normalWS);
+                InputData inputData = (InputData)0;
+                inputData.positionWS = input.positionWS;
+                inputData.normalWS = input.normalWS;
+                inputData.viewDirectionWS = GetWorldSpaceNormalizeViewDir(input.positionWS);
+                inputData.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(input.positionCS);
 
-                half3 lighting = mainLight.color * (NdotL * mainLight.shadowAttenuation) + ambient;
-                return half4(albedo * lighting, 1.0);
+                half3 final_color = LightLoop(albedo, inputData);
+                return half4(final_color, 1.0);
             }
             ENDHLSL
         }
