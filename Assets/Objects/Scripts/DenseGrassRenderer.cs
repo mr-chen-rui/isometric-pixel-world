@@ -52,6 +52,11 @@ public class DenseGrassRenderer : MonoBehaviour
         Graphics.RenderMeshIndirect(renderParams, mesh, commandBuffer);
     }
 
+    float snap(float value)
+    {
+        return Mathf.Floor(value * 16) / 16;
+    }
+
     int GenerateGrass()
     {
         Mesh surface = terrain.sharedMesh;
@@ -125,8 +130,7 @@ public class DenseGrassRenderer : MonoBehaviour
                 normal = Vector3.Lerp(normal, Vector3.up, normalInfluence),
                 scale = new Vector2(Random.Range(minScale.x, maxScale.x), Random.Range(minScale.y, maxScale.y)),
                 seed = Random.value,
-                modulate = Mathf.PerlinNoise(pos.x * modulateScale, pos.z * modulateScale)
-
+                modulate = snap(Mathf.PerlinNoise(pos.x * modulateScale, pos.z * modulateScale))
             };
             placedInstances ++;
         }

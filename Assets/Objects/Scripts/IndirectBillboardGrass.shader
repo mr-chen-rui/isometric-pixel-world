@@ -4,8 +4,6 @@ Shader "Custom/IndirectBillboardGrass"
     {
         _MainTex ("Grass Albedo (RGBA)", 2D) = "white" {}
         _Cutoff ("Alpha Cutoff", Range(0.0, 1.0)) = 0.5
-        _BaseColor ("Root Tint", Color) = (0.15, 0.35, 0.1, 1)
-        _TipColor ("Tip Tint", Color) = (0.45, 0.75, 0.2, 1)
         _WindSpeed ("Wind Speed", Float) = 1.5
         _WindStrength ("Wind Strength", Float) = 0.25
         _WindFrequency ("Wind Frequency", Float) = 0.4
@@ -164,8 +162,10 @@ Shader "Custom/IndirectBillboardGrass"
                 half4 texColor = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, input.uv);
                 clip(texColor.a - _Cutoff);
 
-                half3 tint = lerp(_BaseColor.rgb, _TipColor.rgb, input.uv.y);
-                half3 albedo = texColor.rgb * tint * clamp(inst.modulate, 0.5, 1);
+                half c = 0.5;
+                half d = 1; // Lower and upper bounds to map modulate to
+
+                half3 albedo = texColor.rgb * (c + (inst.modulate)*(d-c)); // Map from 0-1 to 0.6-1
 
                 InputData inputData = (InputData)0;
                 inputData.positionWS = input.positionWS;
@@ -173,8 +173,9 @@ Shader "Custom/IndirectBillboardGrass"
                 inputData.viewDirectionWS = GetWorldSpaceNormalizeViewDir(input.positionWS);
                 inputData.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(input.positionCS);
 
-                half3 final_color = LightLoop(albedo, inputData);
-                return half4(final_color, 1.0);
+                half3 total_color = LightLoop(albedo, inputData);
+                half3 snapped_color = half3(total_color);
+                return half4(snapped_color, 1.0);
             }
             ENDHLSL
         }
