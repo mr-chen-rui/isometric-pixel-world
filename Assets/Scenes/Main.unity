@@ -453,11 +453,11 @@ MonoBehaviour:
   terrain: {fileID: 253783380}
   grassMaterial: {fileID: 2100000, guid: f5c6203643407437a955dc41d5a4a6c6, type: 2}
   mesh: {fileID: 10210, guid: 0000000000000000e000000000000000, type: 0}
-  instanceCount: 300000
+  instanceCount: 100000
   maxAttempts: 4
   minClearance: 5
   minScale: {x: 2, y: 2}
-  maxScale: {x: 3, y: 3}
+  maxScale: {x: 2, y: 2}
   modulateScale: 0.26
   normalInfluence: 0
 --- !u!4 &601082900
