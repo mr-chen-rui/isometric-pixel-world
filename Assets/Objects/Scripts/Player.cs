@@ -1,3 +1,4 @@
+using System;
 using Unity.VisualScripting;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -5,15 +6,22 @@ using UnityEngine.InputSystem;
 [RequireComponent(typeof(CharacterController))]
 public class Player : MonoBehaviour
 {
+    [Header("References")]
+    public GameObject mesh;
     [Header("Inputs")]
     public InputAction playerMovement;
-    public InputAction playerJump;
+    public InputAction playerDash;
     public InputAction playerInteract;
     [Header("Stats")]
+    public int STR;
+    public int CON;
+    public int DEX;
+    public int INT;
+    public int WIS;
     public float speed = 5f;
+    [Header("Constants")]
     public float gravity;
     public float jumpGravity;
-    public float jumpStrength;
     public float terminalVelocity;
 
     CharacterController characterController;
@@ -23,13 +31,13 @@ public class Player : MonoBehaviour
     private void OnEnable()
     {
         playerMovement.Enable();
-        playerJump.Enable();
+        playerDash.Enable();
         playerInteract.Enable();
     }
     private void OnDisable()
     {
         playerMovement.Disable();
-        playerJump.Disable();
+        playerDash.Disable();
         playerInteract.Disable();
     }
     // Start is called once before the first execution of Update after the MonoBehaviour is created
@@ -38,23 +46,11 @@ public class Player : MonoBehaviour
         characterController = GetComponent<CharacterController>();
     }
 
-    float getJumpGravity()
-    {
-        if (velocity.y > 0)
-        {
-            return jumpGravity;
-        }
-        else
-        {
-            return gravity;
-        }
-    }
-
     // Update is called once per frame
     void Update()
     {
         Vector3 input = playerMovement.ReadValue<Vector2>();
-        bool isJumping = playerJump.IsPressed();
+        bool isDashing = playerDash.IsPressed();
         // Godot pseudocode
         //if not is_on_floor():
 		// if velocity.y > 0: # To make things snappier, we make gravity different if you're rising or falling.
@@ -67,27 +63,13 @@ public class Player : MonoBehaviour
         moveDirection.z = input.y;
         moveDirection = moveDirection.normalized;
 
-        if (isJumping && characterController.isGrounded)
-        {
-            velocity.y = jumpStrength;
-            print("Jumped");
-        }
+        mesh.transform.eulerAngles = new Vector3(0,Mathf.Atan2(moveDirection.x, moveDirection.z) * 360f / Mathf.PI,0);
 
-        if (characterController.isGrounded && !isJumping)
+        if (!characterController.isGrounded)
         {
-            velocity.y = -2f;
+            velocity.y += gravity;
         }
-        else
-        {
-            if (velocity.y > 0)
-            {
-                velocity.y += getJumpGravity();
-            }
-            else
-            {
-                velocity.y += getJumpGravity() * 0.8f;
-            }
-        }
+        
         characterController.Move(moveDirection * speed * Time.deltaTime);
         characterController.Move(velocity * Time.deltaTime);
         
