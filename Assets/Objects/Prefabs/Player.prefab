@@ -390,8 +390,10 @@ MonoBehaviour:
       m_Flags: 0
     m_Flags: 0
   speed: 5
-  gravity: -9.81
-  terminalVelocity: -53
+  gravity: -1
+  jumpGravity: -0.5
+  jumpStrength: 50
+  terminalVelocity: -2
 --- !u!143 &8541323113056029925
 CharacterController:
   m_ObjectHideFlags: 0

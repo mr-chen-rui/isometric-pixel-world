@@ -28,7 +28,7 @@ Shader "Custom/IndirectBillboardGrass"
             HLSLPROGRAM
             #pragma vertex vert
             #pragma fragment frag
-            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
+            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile _ _ADDITIONAL_LIGHTS
             #pragma multi_compile _ _FORWARD_PLUS
             #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
@@ -127,7 +127,7 @@ Shader "Custom/IndirectBillboardGrass"
                 half4 shadowMask = CalculateShadowMask(inputData);
                 
                 // Get the main light
-                Light mainLight = GetMainLight();
+                Light mainLight = GetMainLight(TransformWorldToShadowCoord(inputData.positionWS));
                 lighting += LightingFunction(inputData.normalWS, mainLight);
                 
                 // Get additional lights
@@ -137,7 +137,7 @@ Shader "Custom/IndirectBillboardGrass"
                 #if USE_CLUSTER_LIGHT_LOOP
                 UNITY_LOOP for (uint lightIndex = 0; lightIndex < min(URP_FP_DIRECTIONAL_LIGHTS_COUNT, MAX_VISIBLE_LIGHTS); lightIndex++)
                 {
-                    Light additionalLight = GetAdditionalLight(lightIndex, inputData.positionWS, 1);
+                    Light additionalLight = GetAdditionalLight(lightIndex, inputData.positionWS, shadowMask);
                     lighting += LightingFunction(inputData.normalWS, additionalLight);
                 }
                 #endif
@@ -145,13 +145,13 @@ Shader "Custom/IndirectBillboardGrass"
                 // Additional light loop.
                 uint pixelLightCount = GetAdditionalLightsCount();
                 LIGHT_LOOP_BEGIN(pixelLightCount)
-                    Light additionalLight = GetAdditionalLight(lightIndex, inputData.positionWS, 1);
+                    Light additionalLight = GetAdditionalLight(lightIndex, inputData.positionWS, shadowMask);
                     lighting += LightingFunction(inputData.normalWS, additionalLight);
                 LIGHT_LOOP_END
                 
                 #endif
                 
-                return color * lighting;
+                return color * clamp(lighting, 0.2, 1);
             }
 
             half4 frag(Varyings input) : SV_Target
