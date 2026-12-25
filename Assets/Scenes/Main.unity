@@ -601,6 +601,14 @@ PrefabInstance:
       value: 10
       objectReference: {fileID: 0}
     - target: {fileID: 1383240791147687777, guid: 66fdc50316b5b4689a71f2efa27fc828, type: 3}
+      propertyPath: dashSpeed
+      value: 50
+      objectReference: {fileID: 0}
+    - target: {fileID: 1383240791147687777, guid: 66fdc50316b5b4689a71f2efa27fc828, type: 3}
+      propertyPath: dashDuration
+      value: 0.2
+      objectReference: {fileID: 0}
+    - target: {fileID: 1383240791147687777, guid: 66fdc50316b5b4689a71f2efa27fc828, type: 3}
       propertyPath: jumpStrength
       value: 10
       objectReference: {fileID: 0}
@@ -610,7 +618,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 7136466574428346004, guid: 66fdc50316b5b4689a71f2efa27fc828, type: 3}
       propertyPath: m_LocalPosition.x
-      value: -7.87979
+      value: -6.84
       objectReference: {fileID: 0}
     - target: {fileID: 7136466574428346004, guid: 66fdc50316b5b4689a71f2efa27fc828, type: 3}
       propertyPath: m_LocalPosition.y
