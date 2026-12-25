@@ -19,14 +19,20 @@ public class Player : MonoBehaviour
     public int INT;
     public int WIS;
     public float speed = 5f;
+    public float dashDuration = 5f;
+    public float dashCooldown = 1f;
     [Header("Constants")]
     public float gravity;
-    public float jumpGravity;
     public float terminalVelocity;
 
     CharacterController characterController;
     Vector3 moveDirection = Vector3.zero;
     Vector3 velocity = Vector3.zero;
+
+    bool isDashing;
+    float dashCounter;
+    float dashCooldownCounter;
+    bool canMove;
 
     private void OnEnable()
     {
@@ -50,24 +56,25 @@ public class Player : MonoBehaviour
     void Update()
     {
         Vector3 input = playerMovement.ReadValue<Vector2>();
-        bool isDashing = playerDash.IsPressed();
-        // Godot pseudocode
-        //if not is_on_floor():
-		// if velocity.y > 0: # To make things snappier, we make gravity different if you're rising or falling.
-		// 	velocity += getJumpGravity() * delta
-		// else:
-		// 	velocity += getJumpGravity() * delta * RISING_GRAVITY_MODIFIER
-		// velocity.y = max(-1500, velocity.y)
+        isDashing = playerDash.IsPressed();
 
         moveDirection.x = input.x;
         moveDirection.z = input.y;
         moveDirection = moveDirection.normalized;
 
-        mesh.transform.eulerAngles = new Vector3(0,Mathf.Atan2(moveDirection.x, moveDirection.z) * 360f / Mathf.PI,0);
+        if (input.magnitude > 0)
+        {
+            mesh.transform.eulerAngles = new Vector3(0,Mathf.Atan2(input.x, input.y) * (180f / Mathf.PI),0);
+        }
 
         if (!characterController.isGrounded)
         {
             velocity.y += gravity;
+        }
+
+        if (isDashing)
+        {
+            
         }
         
         characterController.Move(moveDirection * speed * Time.deltaTime);

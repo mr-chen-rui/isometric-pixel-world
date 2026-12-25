@@ -12,7 +12,6 @@ using System.Threading.Tasks;
 using System.Net.Http;
 using System.Diagnostics;
 using Debug = UnityEngine.Debug;
-using System.Collections.Generic;
 
 namespace WakaTime {
   [InitializeOnLoad]
@@ -50,80 +49,6 @@ namespace WakaTime {
     private class BypassCertificateHandler : CertificateHandler {
   protected override bool ValidateCertificate(byte[] certificateData) => true;
 }
-    
-    private static string QueueFilePath => Path.Combine(Application.persistentDataPath, "hackatime_offline_queue.jsonl");
-
-private static void EnqueueHeartbeat(string json) {
-  try {
-    File.AppendAllText(QueueFilePath, json.Replace("\n", " ") + "\n");
-    if (_debug) Debug.Log("<HackaTime> Saved heartbeat to offline queue.");
-  } catch (Exception ex) {
-    Debug.LogWarning("<HackaTime> Failed to save offline heartbeat: " + ex.Message);
-  }
-}
-
-private static void FlushOfflineQueue() {
-  if (!File.Exists(QueueFilePath)) return;
-
-  string[] lines;
-  try {
-    lines = File.ReadAllLines(QueueFilePath);
-  } catch {
-    return;
-  }
-  if (lines.Length == 0) return;
-
-  var remaining = new List<string>();
-  for (int i = 0; i < lines.Length; i++) {
-    var line = lines[i].Trim();
-    if (string.IsNullOrEmpty(line)) continue;
-
-    if (!PostHeartbeatCurl(line, out _)) {
-      // Stop flushing if we go offline again and keep unsent items
-      for (int j = i; j < lines.Length; j++) {
-        if (!string.IsNullOrWhiteSpace(lines[j])) remaining.Add(lines[j]);
-      }
-      break;
-    }
-  }
-
-  try {
-    if (remaining.Count == 0) File.Delete(QueueFilePath);
-    else File.WriteAllLines(QueueFilePath, remaining);
-  } catch (Exception ex) {
-    Debug.LogWarning("<HackaTime> Failed updating offline queue: " + ex.Message);
-  }
-}
-
-private static bool PostHeartbeatCurl(string jsonPayload, out string responseText) {
-  responseText = "";
-  var psi = new ProcessStartInfo {
-    FileName = "/usr/bin/curl",
-    UseShellExecute = false,
-    RedirectStandardInput = true,
-    RedirectStandardOutput = true,
-    RedirectStandardError = true,
-    CreateNoWindow = true
-  };
-  psi.ArgumentList.Add("-sS");
-  psi.ArgumentList.Add("--fail");
-  psi.ArgumentList.Add("-X");
-  psi.ArgumentList.Add("POST");
-  psi.ArgumentList.Add(_apiUrl + "users/current/heartbeats?api_key=" + _apiKey);
-  psi.ArgumentList.Add("-H");
-  psi.ArgumentList.Add("Content-Type: application/json");
-  psi.ArgumentList.Add("--data-binary");
-  psi.ArgumentList.Add("@-");
-
-  using (var proc = Process.Start(psi)) {
-    proc.StandardInput.Write(jsonPayload);
-    proc.StandardInput.Close();
-    responseText = proc.StandardOutput.ReadToEnd();
-    proc.WaitForExit();
-    return proc.ExitCode == 0 && !string.IsNullOrEmpty(responseText);
-  }
-}
-
 
 
     public static void Initialize() {
@@ -258,25 +183,49 @@ private static bool PostHeartbeatCurl(string jsonPayload, out string responseTex
 
       _heartbeatRequestInFlight = true;
 
+_heartbeatRequestInFlight = true;
+
 try {
+  var psi = new ProcessStartInfo {
+    FileName = "/usr/bin/curl",
+    UseShellExecute = false,
+    RedirectStandardInput = true,
+    RedirectStandardOutput = true,
+    RedirectStandardError = true,
+    CreateNoWindow = true
+  };
+  psi.ArgumentList.Add("-sS");
+  psi.ArgumentList.Add("-X");
+  psi.ArgumentList.Add("POST");
+  psi.ArgumentList.Add(_apiUrl + "users/current/heartbeats?api_key=" + _apiKey);
+  psi.ArgumentList.Add("-H");
+  psi.ArgumentList.Add("Content-Type: application/json");
+  psi.ArgumentList.Add("--data-binary");
+  psi.ArgumentList.Add("@-");
+
   string responseText = "";
-  bool sent = await Task.Run(() => {
-    bool ok = PostHeartbeatCurl(heartbeatJSON, out responseText);
-    if (ok) FlushOfflineQueue();
-    return ok;
+  string errorText = "";
+
+  await Task.Run(() => {
+    using (var proc = Process.Start(psi)) {
+      proc.StandardInput.Write(heartbeatJSON);
+      proc.StandardInput.Close();
+      responseText = proc.StandardOutput.ReadToEnd();
+      errorText = proc.StandardError.ReadToEnd();
+      proc.WaitForExit();
+    }
   });
 
   _lastHeartbeatCompletedAt = (float) DateTime.UtcNow.Subtract(new DateTime(1970, 1, 1)).TotalSeconds;
   _heartbeatRequestInFlight = false;
 
-  if (!sent) {
-    EnqueueHeartbeat(heartbeatJSON);
+  if (string.IsNullOrEmpty(responseText)) {
+    Debug.LogWarning("<HackaTime> Empty response from curl. Stderr: " + errorText);
   } else {
     if (_debug)
       Debug.Log("<HackaTime> Got response\n" + responseText);
     var response =
       JsonUtility.FromJson<Response<HeartbeatResponse>>(responseText);
-
 
 
 
