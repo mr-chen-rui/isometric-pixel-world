@@ -13,18 +13,9 @@ public class Player : MonoBehaviour
     public InputAction playerMovement;
     public InputAction playerDash;
     public InputAction playerInteract;
-    [Header("Ability Scores")]
-    public int STR;
-    public int CON;
-    public int DEX;
-    public int INT;
-    public int WIS;
     [Header("Stats")]
-    public float maxHealth;
-    public float maxShield;
+    public StatBlock statBlock;
     public float maxSoul;
-    public float healthRegen;
-    public float shieldRegen;
     public float soulRegen;
     public float speed = 5f;
     public float dashSpeed = 10f;
@@ -69,19 +60,7 @@ public class Player : MonoBehaviour
     // Update is called once per frame
     void Update()
     {
-        if (health > 0)
-        {
-            health += healthRegen * Time.deltaTime;
-            if (health > maxHealth)
-            {
-                health = maxHealth;
-                shield += shieldRegen * Time.deltaTime;
-                if (shield > maxShield)
-                {
-                    shield = maxShield;
-                }
-            }
-        }
+        statBlock.regenStats();
 
         Vector3 input = playerMovement.ReadValue<Vector2>();
 
