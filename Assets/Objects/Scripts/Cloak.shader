@@ -11,6 +11,7 @@ Shader "Custom/Cloak"
     SubShader
     {
         Tags { "RenderType" = "Opaque" "RenderPipeline" = "UniversalPipeline" }
+        Cull Off
 
         Pass
         {
