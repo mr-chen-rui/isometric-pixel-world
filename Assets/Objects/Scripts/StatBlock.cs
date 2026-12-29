@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 
 public class StatBlock : MonoBehaviour
@@ -39,5 +40,35 @@ public class StatBlock : MonoBehaviour
                 }
             }
         }
+    }
+    public enum RollModifier
+    {
+        NORMAL,
+        ADVANTAGE,
+        DISADVANTAGE
+    }
+
+    // Make an ability check with the given ability score (e.g. STR, CON, WIS, etc.). 
+    // If a d20 roll plus modifiers is greater than the difficulty, returns true. Otherwise, returns false
+    public bool makeCheck(int score, int difficulty, RollModifier rollModifier = RollModifier.NORMAL, int additionalBonus = 0)
+    {
+        int roll = 0;
+        if (rollModifier == RollModifier.NORMAL)
+        {
+            roll = UnityEngine.Random.Range(1,20);
+        }
+        else if (rollModifier == RollModifier.ADVANTAGE)
+        {
+            roll = Math.Max(UnityEngine.Random.Range(1,20), UnityEngine.Random.Range(1,20));
+        }
+        else if (rollModifier == RollModifier.DISADVANTAGE)
+        {
+            roll = Math.Min(UnityEngine.Random.Range(1,20), UnityEngine.Random.Range(1,20));
+        }
+        roll += additionalBonus;
+        roll += (int)Math.Floor((score - 10)/2f);
+
+        return (roll >= difficulty);
+        
     }
 }

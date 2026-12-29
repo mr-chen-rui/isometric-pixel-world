@@ -524,8 +524,8 @@ MonoBehaviour:
       m_Flags: 0
     m_Flags: 0
   statBlock: {fileID: 2532966670470098431}
-  maxSoul: 0
-  soulRegen: 0
+  maxSoul: 10
+  soulRegen: 1
   speed: 5
   dashSpeed: 10
   dashDuration: 5
@@ -544,15 +544,15 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 3fe1e0dafba3b4a9c98f3bb99fd8fa95, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::StatBlock
-  STR: 0
-  CON: 0
-  DEX: 0
-  INT: 0
-  WIS: 0
-  maxHealth: 0
-  maxShield: 0
-  healthRegen: 0
-  shieldRegen: 0
+  STR: 10
+  CON: 10
+  DEX: 10
+  INT: 10
+  WIS: 10
+  maxHealth: 10
+  maxShield: 5
+  healthRegen: 1
+  shieldRegen: 1
   speed: 5
 --- !u!136 &2791524593123572129
 CapsuleCollider:
